@@ -35,9 +35,22 @@ from project_memory_views import (
     STALE_STATES,
     build_record_views,
     is_complete,
+    required_fields,
     serialized_bytes,
 )
 
+
+def field_label(name: str) -> str:
+    # "versions_or_devices" is filled by either of the arguments "versions" and "devices"
+    return name.replace("_or_", " or ")
+
+
+# Which fields each structured kind needs, as the remember tool states it;
+# derived from required_fields so that the text cannot drift from the check.
+REQUIRED_FIELDS_TEXT = "Each kind needs all of its fields, or nothing is stored: " + "; ".join(
+    f"{kind} ({', '.join(field_label(name) for name in required_fields(kind))})"
+    for kind in ("solution", "constraint", "decision", "failure_pattern", "environment", "checkpoint")
+) + "."
 
 SERVER_NAME = "Project Memory"
 SERVER_VERSION = "0.5.1"
@@ -2137,8 +2150,15 @@ class ProjectMemory:
             self._save_revision(connection, record_id)
             self._refresh_record(connection, record_id)
             refreshed = connection.execute("SELECT * FROM records WHERE id=?", (record_id,)).fetchone()
-            if not is_complete(kind, json.loads(refreshed["completeness_json"] or "{}")):
-                raise MemoryError(f"{kind} is missing required structured fields", code="incomplete_record", category="workflow", phase="remember")
+            completeness = json.loads(refreshed["completeness_json"] or "{}")
+            if not is_complete(kind, completeness):
+                missing = [field_label(name) for name in required_fields(kind) if not completeness.get(name, False)]
+                raise MemoryError(
+                    f"{kind} is missing required structured fields: {', '.join(missing)}",
+                    code="incomplete_record",
+                    category="workflow",
+                    phase="remember",
+                )
             supersedes_id = str(args.get("supersedes_id") or "").strip()
             if supersedes_id:
                 old = connection.execute("SELECT * FROM records WHERE id=? AND id<>?", (supersedes_id, record_id)).fetchone()
@@ -2908,7 +2928,8 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "project_memory_remember",
         "title": "Remember Structured Project Knowledge",
-        "description": "Record an occurrence, verified solution, constraint, decision, failure pattern, environment fact, checkpoint, relation, or feedback event.",
+        "description": "Record an occurrence, verified solution, constraint, decision, failure pattern, environment fact, checkpoint, relation, or feedback event. "
+        + REQUIRED_FIELDS_TEXT,
         "inputSchema": tool_input(
             {
                 "operation": {"type": "string", "enum": ["occurrence", "upsert", "finalize", "checkpoint", "failed_attempt", "feedback"]},
