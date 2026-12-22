@@ -263,6 +263,30 @@ class AdaptiveProjectMemoryTest(unittest.TestCase):
                 "watch_paths": [".env"],
             })
 
+    def test_incomplete_record_names_its_missing_fields_and_stores_nothing(self):
+        values = {
+            "project": "Pilot",
+            "operation": "upsert",
+            "kind": "failure_pattern",
+            "stable_key": "slow-overview",
+            "title": "Slow overview page",
+            "symptom": "the page takes seconds to open",
+            "why_it_failed": "the whole system log was read",
+            "do_not_repeat": "measure on the target first",
+        }
+        with self.assertRaises(module.MemoryError) as raised:
+            self.memory.remember(values)
+        self.assertEqual(raised.exception.code, "incomplete_record")
+        self.assertEqual(str(raised.exception), "failure_pattern is missing required structured fields: attempt, observed_result")
+        stored = self.memory.remember({**values, "attempt": "a guess from another machine", "observed_result": "the log took seconds"})
+        self.assertEqual(stored["revision"], 1, "the refused upsert left no record behind")
+
+    def test_remember_tool_lists_the_fields_of_each_kind(self):
+        tool = next(item for item in module.TOOLS if item["name"] == "project_memory_remember")
+        self.assertIn(module.REQUIRED_FIELDS_TEXT, tool["description"])
+        self.assertIn("failure_pattern (symptom, attempt, observed_result, why_it_failed, do_not_repeat)", tool["description"])
+        self.assertIn("versions or devices", tool["description"])
+
     def test_candidate_cannot_be_promoted_without_explicit_verification(self):
         values = {
             "project": "Pilot",

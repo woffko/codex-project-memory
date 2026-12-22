@@ -64,7 +64,10 @@ Use `project_memory_remember` after real occurrences or verification:
 - `occurrence` tracks repeated candidate work; a solution needs at least two
   qualifying occurrences and complete verification evidence;
 - `upsert` stores structured constraints, decisions, failure patterns,
-  environment facts, and eligible verified solutions;
+  environment facts, and eligible verified solutions. Each kind is stored
+  only with all of its fields, which the tool description lists (a failure
+  pattern needs `symptom`, `attempt`, `observed_result`, `why_it_failed` and
+  `do_not_repeat`); a refusal names the fields that are missing;
 - `failed_attempt` preserves a bounded important failure without placing full
   attempt history in the hot action payload;
 - `checkpoint` stores short continuation state with a branch, commit, and TTL;
